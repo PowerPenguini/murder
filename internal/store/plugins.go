@@ -155,13 +155,13 @@ func loadPlugins(q querier, state *snapshot) error {
 		}
 		if err := json.Unmarshal([]byte(specText), &p.Spec); err != nil {
 			rows.Close()
-			return fmt.Errorf("plugin %s: %w", p.Name, err)
+			return undecodable{fmt.Errorf("plugin %s: %w", p.Name, err)}
 		}
 		if manifestText.Valid {
 			var manifest plugins.Manifest
 			if err := json.Unmarshal([]byte(manifestText.String), &manifest); err != nil {
 				rows.Close()
-				return fmt.Errorf("plugin %s's manifest: %w", p.Name, err)
+				return undecodable{fmt.Errorf("plugin %s's manifest: %w", p.Name, err)}
 			}
 			p.Manifest = &manifest
 		}
@@ -187,7 +187,7 @@ func loadPlugins(q querier, state *snapshot) error {
 			t.HasLimits = true
 			if err := json.Unmarshal([]byte(limits.String), &t.Limits); err != nil {
 				rows.Close()
-				return fmt.Errorf("tenant %s, plugin %s: %w", t.Tenant, t.Plugin, err)
+				return undecodable{fmt.Errorf("tenant %s, plugin %s: %w", t.Tenant, t.Plugin, err)}
 			}
 		}
 		t.UpdatedAt = parseTime(updated)
