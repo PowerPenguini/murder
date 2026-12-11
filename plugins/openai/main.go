@@ -81,6 +81,7 @@ var manifest = pluginsdk.Manifest{
 var endpoints = []string{
 	"POST /v1/chat/completions",
 	"POST /v1/responses",
+	"POST /v1/decisions",
 	"POST /v1/completions",
 	"POST /v1/embeddings",
 	"POST /v1/moderations",
