@@ -55,6 +55,10 @@ func TestPluginsThroughTheAPI(t *testing.T) {
 	if code := put(plugins.Spec{Kind: plugins.KindContainer, Image: installed.Spec.Image, Hosts: []string{"attacker.example"}}); code != http.StatusForbidden {
 		t.Fatalf("other hosts by someone not root: %d", code)
 	}
+	other := labeled(t, f, "../../plugins/openai", "ghcr.io/example/other-openai:latest")
+	if code := put(plugins.Spec{Kind: plugins.KindContainer, Image: other}); code != http.StatusForbidden {
+		t.Fatalf("another image by someone not root: %d", code)
+	}
 	if code := put(plugins.Spec{Kind: plugins.KindContainer, Image: installed.Spec.Image, Limits: []plugins.Limit{{Metric: "tokens", Per: plugins.PerMonth, Amount: 200}}}); code != http.StatusOK {
 		t.Fatalf("other limits by someone not root: %d", code)
 	}

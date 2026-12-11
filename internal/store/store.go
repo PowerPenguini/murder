@@ -40,6 +40,9 @@ var ErrFrozen = errors.New("changes are frozen")
 // ErrInUse reports an app or a node that tenants still run.
 var ErrInUse = errors.New("in use")
 
+// ErrForbidden reports a change only root may make.
+var ErrForbidden = errors.New("forbidden")
+
 // ErrInvalid refuses input that is not well formed.
 var ErrInvalid = errors.New("invalid")
 
@@ -483,6 +486,9 @@ type Store interface {
 	Plugin(name string) (Plugin, error)
 	PluginTenants(tenant, plugin string) []PluginTenant
 	PutPlugin(name string, spec plugins.Spec, manifest *plugins.Manifest, actor string) (Plugin, bool, error)
+	// PutPluginSameTarget is PutPlugin, refusing (ErrForbidden) a change of
+	// an installed plugin's image or hosts, where its keys go.
+	PutPluginSameTarget(name string, spec plugins.Spec, manifest *plugins.Manifest, actor string) (Plugin, bool, error)
 	DeletePlugin(name, actor string) error
 	SetPluginKey(plugin, tenant, sealed, actor string) error
 	SetPluginLimits(plugin, tenant string, limits []plugins.Limit, set bool, actor string) error
