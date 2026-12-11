@@ -229,8 +229,13 @@ func (m *Monitor) Check(ctx context.Context) {
 		case now.Before(node.AwayUntil):
 			m.leaveAlone(node.Name, "it restarts on purpose (its agent stopped cleanly) until "+node.AwayUntil.Format(time.RFC3339))
 			continue
-		case frozen != "":
+		case frozen != "" && unanswered < copiesAfter:
 			m.leaveAlone(node.Name, "changes are frozen ("+frozen+"): nodes restart on purpose during an upgrade")
+			continue
+		case frozen != "":
+			// An upgrade restarts a node in seconds: one silent this long
+			// while a freeze no one ends holds off its failover is an alert.
+			m.note(node.Name, "changes are frozen ("+frozen+"), and it does not fail over until they thaw; if no upgrade or key rotation runs any more: murder upgrade -thaw")
 			continue
 		}
 		if !node.Failed() && unanswered >= copiesAfter {
@@ -593,6 +598,8 @@ func (m *Monitor) WriteMetrics(out *metrics.Writer) {
 	for _, name := range slices.Sorted(maps.Keys(m.seen)) {
 		out.Sample("murder_node_unanswered_seconds", now.Sub(m.seen[name]).Seconds(), "node", name)
 	}
+	out.Family("murder_changes_frozen", "gauge", "1 while changes are frozen, as for an upgrade: no node fails over meanwhile.")
+	out.Sample("murder_changes_frozen", metrics.Bool(m.Store.Frozen() != ""))
 	out.Family("murder_failover_blocked", "gauge", "1 if a node does not answer and its tenants cannot fail over (see the agent's log).")
 	for _, name := range slices.Sorted(maps.Keys(m.seen)) {
 		_, blocked := m.blocked[name]

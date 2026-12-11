@@ -334,12 +334,31 @@ func TestNothingFailsOverDuringAnUpgrade(t *testing.T) {
 	if len(f.fenced) != 0 {
 		t.Fatalf("fenced during an upgrade: %v", f.fenced)
 	}
+	var page strings.Builder
+	f.monitor.WriteMetrics(metrics.NewWriter(&page))
+	if !strings.Contains(page.String(), "murder_changes_frozen 1") || !strings.Contains(page.String(), `murder_failover_blocked{node="n2"} 0`) {
+		t.Fatalf("metrics during an upgrade:\n%s", page.String())
+	}
+	// A freeze that holds off a node silent for 5 minutes is an alert: an
+	// upgrade that stopped may have left it.
+	f.advance(5 * time.Minute)
+	f.check(t)
+	page.Reset()
+	f.monitor.WriteMetrics(metrics.NewWriter(&page))
+	if len(f.fenced) != 0 || !strings.Contains(page.String(), `murder_failover_blocked{node="n2"} 1`) {
+		t.Fatalf("fenced %v; metrics of a long freeze:\n%s", f.fenced, page.String())
+	}
 	if err := f.store.Thaw("test"); err != nil {
 		t.Fatal(err)
 	}
 	f.check(t)
 	if len(f.fenced) != 1 || f.nodeOf(t, "a") == "n2" {
 		t.Fatalf("after the upgrade: fenced %v", f.fenced)
+	}
+	page.Reset()
+	f.monitor.WriteMetrics(metrics.NewWriter(&page))
+	if !strings.Contains(page.String(), "murder_changes_frozen 0") || !strings.Contains(page.String(), `murder_failover_blocked{node="n2"} 0`) {
+		t.Fatalf("metrics after the upgrade:\n%s", page.String())
 	}
 }
 

@@ -252,7 +252,11 @@ dead. Then the leader:
   nor does one that cannot reach the leader within 5 s as it stops, or
   whose node is no longer a member.
 - **Act while changes are frozen for an upgrade.** `murder upgrade`
-  restarts agents on purpose.
+  restarts agents on purpose. A node silent for 5 minutes under a freeze
+  is not one an upgrade restarts, though: the leader logs an error and
+  sets `murder_failover_blocked{node} 1`, as a stopped upgrade may have
+  left the freeze behind (`murder upgrade -thaw` ends it).
+  `murder_changes_frozen` is 1 while changes are frozen.
 - **Act without a configured provider.** The operator then runs
   `murder cluster failover NODE -powered-off` after checking the node is
   off.
