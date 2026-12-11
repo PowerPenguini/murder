@@ -473,6 +473,10 @@ func TestABatchThatCannotBeReadBackIsRefused(t *testing.T) {
 	if !Refused(err) || st.Applied() != applied+1 || st.state.Load().version != version {
 		t.Fatalf("%v (refused %v), applied %d, version %d", err, Refused(err), st.Applied(), st.state.Load().version)
 	}
+	var overrides string
+	if err := st.db.QueryRow(`SELECT overrides FROM tenants WHERE name = 'acme'`).Scan(&overrides); err != nil || overrides == "not json" {
+		t.Fatalf("overrides after the refusal: %q, %v", overrides, err)
+	}
 	fixed := &recorder{}
 	if err := fixed.Exec(`UPDATE tenants SET overrides = '{}' WHERE name = 'acme'`); err != nil {
 		t.Fatal(err)
