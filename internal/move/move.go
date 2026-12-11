@@ -83,11 +83,14 @@ func (m *Mover) Move(ctx context.Context, tenant, target, actor string) (err err
 	// A target that keeps the tenant's copy takes only what changed since
 	// it: its copy, which may still take over, is never dropped. Asked
 	// before the move begins: the target takes no more changes after.
-	base := m.replicaBase(ctx, tenant, target)
+	base, err := m.replicaBase(ctx, tenant, target)
 	// A lookup cut short because the caller gave up: nothing has begun,
 	// and nothing does.
 	if ctx.Err() != nil {
 		return fmt.Errorf("the move was given up before it began: %w", context.Cause(ctx))
+	}
+	if err != nil {
+		return err
 	}
 	record, err := m.Store.StartMoveFenced(tenant, target, actor, fence)
 	if err != nil {
@@ -178,30 +181,37 @@ func (m *Mover) Moving(tenant string) bool {
 
 // replicaBase is the snapshot, as "@name", the copy of tenant that target
 // keeps as its replica shares with this node's data, the newest such; ""
-// if target is not its replica or they share none.
-func (m *Mover) replicaBase(ctx context.Context, tenant, target string) string {
+// if target is not its replica or they share none. A whole send would
+// drop the copy: when a ready copy's snapshots cannot be read, the move
+// does not begin.
+func (m *Mover) replicaBase(ctx context.Context, tenant, target string) (string, error) {
 	record, err := m.Store.Get(tenant)
 	lister, ok := m.Volumes.(snapshotLister)
 	if err != nil || record.Replica != target || !ok {
-		return ""
+		return "", nil
 	}
 	theirs, err := m.Peer.Snapshots(ctx, target, tenant)
 	if err != nil {
+		if record.ReplicaReady {
+			return "", fmt.Errorf("node %s keeps the copy of tenant %s, which a move sending the whole data would drop, and its snapshots cannot be read: %w", target, tenant, err)
+		}
 		m.Log.Warn("the target's copy cannot be read; the move sends the whole data", "tenant", tenant, "error", err)
-		return ""
+		return "", nil
 	}
 	ours, err := lister.Snapshots(ctx, tenant, "replica")
-	if err != nil {
-		return ""
+	if err != nil && record.ReplicaReady {
+		return "", fmt.Errorf("the snapshots of tenant %s cannot be read, and a move sending the whole data would drop its copy on node %s: %w", tenant, target, err)
+	} else if err != nil {
+		return "", nil
 	}
 	for i := len(theirs) - 1; i >= 0; i-- {
 		for _, name := range ours {
 			if name == theirs[i] {
-				return "@" + name
+				return "@" + name, nil
 			}
 		}
 	}
-	return ""
+	return "", nil
 }
 
 func (m *Mover) begin(tenant string) bool {

@@ -172,8 +172,10 @@ So an old owner coming back can never overwrite the copy that took over.
 **Cleanup:** a node destroys its replica copy of a tenant when the tenant is
 purged, or when its replica moves to another node. That is always a copy; the
 owner holds the data. A move onto the replica node sends only the changes
-since the newest snapshot it shares with the copy, so the copy is never
-dropped.
+since the newest snapshot it shares with the copy, so the copy is not
+dropped while they share one. If the copy is ready and either side's
+snapshots cannot be read, the move does not begin: sending the whole data
+would drop the copy.
 
 **Safeguards in the reconciler:**
 
