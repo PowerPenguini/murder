@@ -85,7 +85,7 @@ func newTunedNode(t *testing.T, name string, tune func(*raft.Config)) *node {
 // newNodeWith starts a node that set has changed first.
 func newNodeWith(t *testing.T, name string, set func(*node)) *node {
 	t.Helper()
-	n := &node{t: t, name: name, dir: t.TempDir(), address: "127.0.0.1:0", fatal: make(chan error, 1)}
+	n := &node{t: t, name: name, dir: t.TempDir(), address: nodeAddress(t), fatal: make(chan error, 1)}
 	set(n)
 	n.key = keyFile(t, filepath.Join(n.dir, "master.key"), 7)
 	if err := store.Init(filepath.Join(n.dir, "murder.db"), name); err != nil {
@@ -94,6 +94,51 @@ func newNodeWith(t *testing.T, name string, set func(*node)) *node {
 	n.start()
 	t.Cleanup(n.stop)
 	return n
+}
+
+// nodeAddress is where a test node listens for good: restarted, it listens
+// where it was, as the others know it there. A port the kernel hands out
+// itself, to 127.0.0.1:0 or to the local end of a connection, may go to any
+// socket of any test while the node is down, and the restart then finds it
+// taken; a port below the kernel's range goes only to an address that asks
+// for it by number. They are handed out in turn.
+func nodeAddress(t *testing.T) string {
+	t.Helper()
+	ports.Lock()
+	defer ports.Unlock()
+	if ports.next == 0 {
+		ports.low = 32768
+		if line, err := os.ReadFile("/proc/sys/net/ipv4/ip_local_port_range"); err == nil {
+			if fields := strings.Fields(string(line)); len(fields) == 2 {
+				if low, err := strconv.Atoi(fields[0]); err == nil {
+					ports.low = low
+				}
+			}
+		}
+		ports.next = 10000 + int(time.Now().UnixNano()%int64(max(ports.low-10000, 1)))
+	}
+	if ports.low <= 10000 {
+		return "127.0.0.1:0" // no room below the kernel's range
+	}
+	for range ports.low - 10000 {
+		port := ports.next
+		ports.next++
+		if ports.next >= ports.low {
+			ports.next = 10000
+		}
+		address := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+		if l, err := net.Listen("tcp", address); err == nil {
+			_ = l.Close()
+			return address
+		}
+	}
+	return "127.0.0.1:0" // none free below the kernel's range
+}
+
+// ports is what nodeAddress handed out.
+var ports struct {
+	sync.Mutex
+	low, next int
 }
 
 // logTo is where the node logs.
