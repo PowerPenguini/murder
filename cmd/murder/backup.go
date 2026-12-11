@@ -140,12 +140,3 @@ func runRestore(args []string) error {
 	}
 	return nil
 }
-
-func syncDir(dir string) error {
-	directory, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	defer directory.Close()
-	return directory.Sync()
-}

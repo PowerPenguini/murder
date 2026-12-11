@@ -93,7 +93,7 @@ func (h *Hetzner) PowerOff(ctx context.Context, node store.Node) error {
 	if poll == 0 {
 		poll = time.Second
 	}
-	last := server.Status
+	var last string
 	for {
 		var current struct {
 			Server hetznerServer `json:"server"`

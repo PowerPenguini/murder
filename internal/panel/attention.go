@@ -2,7 +2,6 @@ package panel
 
 import (
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -484,9 +483,6 @@ func sentence(causes []string) string {
 	}
 	return b.String()
 }
-
-// parenthetical is an aside in brackets, left out of a short reason.
-var parenthetical = regexp.MustCompile(` \([^)]*\)`)
 
 // every says how often something runs: 6h, 30m, a day.
 func every(d time.Duration) string {

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/netip"
 	"slices"
@@ -250,14 +249,4 @@ func or(value, fallback int) int {
 		return fallback
 	}
 	return value
-}
-
-// tunnelAddress is where a request came from inside the tunnel.
-func tunnelAddress(r *http.Request) netip.Addr {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return netip.Addr{}
-	}
-	address, _ := netip.ParseAddr(host)
-	return address
 }
