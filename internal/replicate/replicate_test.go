@@ -350,6 +350,29 @@ func TestACopyFollowsTheData(t *testing.T) {
 	}
 }
 
+// A copy whose data does not change takes an empty snapshot every few
+// minutes, so that its newest snapshot shows how recently it matched.
+func TestAnUnchangedCopyIsRefreshed(t *testing.T) {
+	f := newFixture(t)
+	n1 := f.nodes["n1"]
+	n1.volumes.write("acme")
+	r, p := f.replicator("n1")
+	ctx := context.Background()
+	r.Pass(ctx)
+	for range 19 {
+		f.clock = f.clock.Add(15 * time.Second)
+		r.Pass(ctx)
+	}
+	if len(p.sends) != 1 {
+		t.Fatalf("sends within 5 minutes of no change: %v", p.sends)
+	}
+	f.clock = f.clock.Add(15 * time.Second)
+	r.Pass(ctx)
+	if want := []string{"acme→n2 whole=true", "acme→n2 whole=false"}; !slices.Equal(p.sends, want) {
+		t.Fatalf("sends = %v, want %v", p.sends, want)
+	}
+}
+
 // A copy whose base the data no longer has gets the whole data again; a
 // send that fails leaves the copy's base among the snapshots kept.
 func TestACopyWithoutABaseIsSentWhole(t *testing.T) {
@@ -415,8 +438,18 @@ func TestACopyIsTakenOnlyFromTheTenantsNode(t *testing.T) {
 	if _, err := n2.receiver.Snapshots(ctx, "n3", "acme"); err == nil {
 		t.Fatal("a node that does not run the tenant was told of its copy")
 	}
+	if _, err := n2.receiver.Copy(ctx, "acme"); err == nil {
+		t.Fatal("a copy with no snapshot was listed")
+	}
 	if err := n2.receiver.Receive(ctx, "n1", "acme", true, stream()); err != nil {
 		t.Fatal(err)
+	}
+	// Any node reads how old the copy is, from its replica only.
+	if snapshots, err := n2.receiver.Copy(ctx, "acme"); err != nil || len(snapshots) != 1 {
+		t.Fatalf("copy: %v, %v", snapshots, err)
+	}
+	if _, err := f.nodes["n3"].receiver.Copy(ctx, "acme"); err == nil {
+		t.Fatal("a node that is not the replica listed a copy")
 	}
 	// StartMove is the owner's to write; the others learn it from the log.
 	n1 := f.nodes["n1"]

@@ -302,6 +302,18 @@ func placeReplicas(current *snapshot, now time.Time) map[string]string {
 }
 
 func (s *SQLite) FailOver(node, actor string) (FailedOver, error) {
+	return s.failOver(node, actor, func(Record) bool { return true })
+}
+
+func (s *SQLite) FailOverTenants(node, actor string, replicas map[string]string) (FailedOver, error) {
+	return s.failOver(node, actor, func(record Record) bool {
+		replica, ok := replicas[record.Spec.Name]
+		return ok && replica == record.Replica
+	})
+}
+
+// failOver is FailOver, promoting only the tenants promote picks.
+func (s *SQLite) failOver(node, actor string, promote func(Record) bool) (FailedOver, error) {
 	var outcome FailedOver
 	_, err := s.write(true, func(tx *recorder, current *snapshot, now time.Time) error {
 		outcome = FailedOver{Promoted: []string{}, Stranded: []string{}}
@@ -330,6 +342,9 @@ func (s *SQLite) FailOver(node, actor string) (FailedOver, error) {
 			case !record.ReplicaReady || record.Replica == "" || record.Replica == node || current.nodes[record.Replica].Failed():
 				// No copy that holds the whole data to run it from.
 				outcome.Stranded = append(outcome.Stranded, name)
+				continue
+			case !promote(record):
+				outcome.Kept = append(outcome.Kept, name)
 				continue
 			default:
 				if _, ok := current.nodes[record.Replica]; !ok {
@@ -370,6 +385,9 @@ func (s *SQLite) FailOver(node, actor string) (FailedOver, error) {
 		detail := fmt.Sprintf("%d tenants run from their replicas", len(outcome.Promoted))
 		if len(outcome.Stranded) > 0 {
 			detail += fmt.Sprintf("; %d had no replica and stay: %v", len(outcome.Stranded), outcome.Stranded)
+		}
+		if len(outcome.Kept) > 0 {
+			detail += fmt.Sprintf("; %d with a copy were not to run from it and stay: %v", len(outcome.Kept), outcome.Kept)
 		}
 		return event(tx, now, actor, "node.failed-over", "", "", node+": "+detail)
 	})

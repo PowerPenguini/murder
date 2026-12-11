@@ -679,3 +679,77 @@ func markReady(st interface {
 	}
 	return st.ReplicaReady(name, replica, record.Node)
 }
+
+// copiesTaken answers for every copy with a snapshot taken at the time
+// taken gives for its tenant, or with err.
+func (f *fixture) copiesTaken(taken map[string]time.Time, err error) {
+	f.monitor.Copies = func(_ context.Context, _, tenant string) ([]string, error) {
+		if err != nil {
+			return nil, err
+		}
+		at, ok := taken[tenant]
+		if !ok {
+			return nil, nil // a node of an earlier release cannot say
+		}
+		return []string{"murder-replica-20000101T000000.000Z", "murder-replica-" + at.UTC().Format("20060102T150405.000Z")}, nil
+	}
+}
+
+// A copy that stopped taking its tenant's changes long before the node
+// went silent does not run the tenant unasked: the others fail over, it
+// stays, the failover stays blocked, and an operator decides.
+func TestAnOldCopyWaitsForAnOperator(t *testing.T) {
+	f := newFixture(t)
+	start := f.now()
+	f.copiesTaken(map[string]time.Time{"a": start.Add(-15 * time.Second), "b": start.Add(-time.Hour)}, nil)
+	f.check(t)
+	f.down["n2"] = true
+	f.advance(31 * time.Second)
+	f.check(t)
+	if !slices.Equal(f.fenced, []string{"n2"}) || f.nodeOf(t, "a") == "n2" || f.nodeOf(t, "b") != "n2" {
+		t.Fatalf("fenced %v, a on %s, b on %s", f.fenced, f.nodeOf(t, "a"), f.nodeOf(t, "b"))
+	}
+	blocked := func() bool {
+		var page strings.Builder
+		f.monitor.WriteMetrics(metrics.NewWriter(&page))
+		return strings.Contains(page.String(), `murder_failover_blocked{node="n2"} 1`)
+	}
+	if !blocked() {
+		t.Fatal("the failover of b looks settled")
+	}
+	// Tried again, it powers nothing off: b's copy is no newer.
+	f.advance(2 * time.Minute)
+	f.check(t)
+	if len(f.fenced) != 1 || f.nodeOf(t, "b") != "n2" || !blocked() {
+		t.Fatalf("fenced %v, b on %s", f.fenced, f.nodeOf(t, "b"))
+	}
+	// An operator runs b from its copy all the same.
+	if _, err := ManualFailOver(context.Background(), f.store, f.monitor.Probe, "n2", "alice"); err != nil {
+		t.Fatal(err)
+	}
+	f.advance(2 * time.Minute)
+	f.check(t)
+	if f.nodeOf(t, "b") == "n2" || blocked() {
+		t.Fatalf("b on %s after the operator's failover", f.nodeOf(t, "b"))
+	}
+}
+
+// When no copy is known to be recent, the node is not even powered off;
+// a copy whose node cannot say how old it is runs as before.
+func TestNoRecentCopyNoPowerOff(t *testing.T) {
+	f := newFixture(t)
+	f.copiesTaken(nil, errors.New("node n3: connection refused"))
+	f.check(t)
+	f.down["n2"] = true
+	f.advance(31 * time.Second)
+	f.check(t)
+	if len(f.fenced) != 0 || f.nodeOf(t, "a") != "n2" || f.nodeOf(t, "b") != "n2" {
+		t.Fatalf("fenced %v, a on %s, b on %s", f.fenced, f.nodeOf(t, "a"), f.nodeOf(t, "b"))
+	}
+	f.copiesTaken(map[string]time.Time{}, nil)
+	f.advance(time.Minute)
+	f.check(t)
+	if len(f.fenced) != 1 || f.nodeOf(t, "a") == "n2" || f.nodeOf(t, "b") == "n2" {
+		t.Fatalf("fenced %v, a on %s, b on %s", f.fenced, f.nodeOf(t, "a"), f.nodeOf(t, "b"))
+	}
+}

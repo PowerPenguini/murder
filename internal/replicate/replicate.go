@@ -179,6 +179,22 @@ var ErrHeld = errors.New("its data is being replaced")
 // ReplicaReason names the snapshots replication takes.
 const ReplicaReason = volume.ReplicaReason
 
+// Refresh is how long a copy whose data does not change goes without a
+// new snapshot: its newest snapshot tells the leader, before a failover,
+// how recently the copy matched the data.
+const Refresh = 5 * time.Minute
+
+// SnapshotTime is when a snapshot named "murder-<reason>-<UTC time>" was
+// taken, by its node's clock.
+func SnapshotTime(name string) (time.Time, error) {
+	i := strings.LastIndexByte(name, '-')
+	taken, err := time.Parse("20060102T150405.000Z", name[i+1:])
+	if err != nil {
+		return time.Time{}, fmt.Errorf("snapshot %q is not named for when it was taken", name)
+	}
+	return taken, nil
+}
+
 func (r *Replicator) now() time.Time {
 	if r.Now != nil {
 		return r.Now()
@@ -555,7 +571,10 @@ func (r *Replicator) replicate(ctx context.Context, tenant, node string, track b
 		if err != nil {
 			return time.Time{}, err
 		}
-		if written == 0 {
+		// An unchanged copy takes an empty snapshot now and then, so that
+		// its newest one shows it still matches.
+		baseTaken, timeErr := SnapshotTime(base)
+		if written == 0 && (timeErr != nil || checked.Sub(baseTaken) < Refresh) {
 			if track {
 				r.markSynced(tenant, checked)
 			}

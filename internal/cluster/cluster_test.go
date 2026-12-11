@@ -797,6 +797,13 @@ func (r *recordedReplicas) Snapshots(_ context.Context, sender, tenant string) (
 	return []string{"murder-replica-1"}, nil
 }
 
+func (r *recordedReplicas) Copy(_ context.Context, tenant string) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.senders = append(r.senders, "someone reads "+tenant)
+	return []string{"murder-replica-1"}, nil
+}
+
 func (r *recordedReplicas) Receive(_ context.Context, sender, tenant string, whole bool, data io.Reader) error {
 	body, err := io.ReadAll(data)
 	r.mu.Lock()
@@ -828,6 +835,18 @@ func TestCopiesKnowTheirSender(t *testing.T) {
 		t.Fatalf("senders %v, data %q", senders, data)
 	}
 	if _, err := nodes[0].cluster.SnapshotsOn(ctx(t), "hel-1", "acme"); err == nil {
+		t.Fatal("a node that keeps no copies answered for one")
+	}
+	// Any member reads how old a copy is.
+	snapshots, err = nodes[2].cluster.CopyOn(ctx(t), "nbg-1", "acme")
+	if err != nil || !slices.Equal(snapshots, []string{"murder-replica-1"}) {
+		t.Fatalf("copy: %q, %v", snapshots, err)
+	}
+	// The leader reads a copy it keeps itself without a request.
+	if snapshots, err := nodes[1].cluster.CopyOn(ctx(t), "nbg-1", "acme"); err != nil || len(snapshots) != 1 {
+		t.Fatalf("own copy: %q, %v", snapshots, err)
+	}
+	if _, err := nodes[0].cluster.CopyOn(ctx(t), "hel-1", "acme"); err == nil {
 		t.Fatal("a node that keeps no copies answered for one")
 	}
 }

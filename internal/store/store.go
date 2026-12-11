@@ -288,6 +288,9 @@ type FailedOver struct {
 	// Stranded are the tenants that had no replica to run from: they stay
 	// on the failed node.
 	Stranded []string `json:"stranded"`
+	// Kept are the tenants with a ready copy that stay on the failed node
+	// all the same (FailOverTenants), for an operator to decide.
+	Kept []string `json:"kept,omitempty"`
 }
 
 // Sealer makes a new value for one secret of a tenant and seals it.
@@ -425,6 +428,10 @@ type Store interface {
 	// until NodeBack, once it answers again. Tenants moving away from node
 	// stop moving; those moving to it stay where they are.
 	FailOver(node, actor string) (FailedOver, error)
+	// FailOverTenants is FailOver, giving only the tenants replicas names
+	// to their replicas' nodes, each only if its replica is still the one
+	// named: the others stay on node, their copies ready (Kept).
+	FailOverTenants(node, actor string, replicas map[string]string) (FailedOver, error)
 	NodeBack(node, actor string) error
 	// MarkFailed marks node failed, without moving its tenants: the copies
 	// it kept go elsewhere. It reports whether it changed anything.

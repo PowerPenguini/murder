@@ -60,6 +60,33 @@ func (r *Receiver) Snapshots(ctx context.Context, sender, tenant string) ([]stri
 	return r.Volumes.Snapshots(ctx, tenant, ReplicaReason)
 }
 
+// Copy lists the snapshots of the copy of tenant this node keeps, oldest
+// first, to whichever node asks; an error if this node keeps none.
+func (r *Receiver) Copy(ctx context.Context, tenant string) ([]string, error) {
+	keeps := func() error {
+		record, err := r.Store.Get(tenant)
+		if err != nil {
+			return err
+		}
+		if self := r.Store.Node(); record.Replica != self {
+			return fmt.Errorf("node %s does not keep the copy of tenant %s (node %q does)", self, tenant, record.Replica)
+		}
+		return nil
+	}
+	err := keeps()
+	if err != nil && r.CatchUp != nil && r.CatchUp() == nil {
+		err = keeps()
+	}
+	if err != nil {
+		return nil, err
+	}
+	snapshots, err := r.Volumes.Snapshots(ctx, tenant, ReplicaReason)
+	if err == nil && len(snapshots) == 0 {
+		err = fmt.Errorf("the copy of tenant %s on node %s has no snapshot", tenant, r.Store.Node())
+	}
+	return snapshots, err
+}
+
 func (r *Receiver) Receive(ctx context.Context, sender, tenant string, whole bool, data io.Reader) error {
 	if whole && r.CatchUp != nil {
 		if err := r.CatchUp(); err != nil {

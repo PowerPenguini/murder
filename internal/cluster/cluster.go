@@ -1237,6 +1237,9 @@ type Replicas interface {
 	// Receive takes a stream of tenant's data from sender into the copy:
 	// whole, or the changes since its newest snapshot.
 	Receive(ctx context.Context, sender, tenant string, whole bool, data io.Reader) error
+	// Copy lists, for any member, the snapshots of the copy of tenant this
+	// node keeps, oldest first; an error if it keeps none.
+	Copy(ctx context.Context, tenant string) ([]string, error)
 }
 
 // Ping reports whether node answers on the cluster port, within ctx.
@@ -1250,6 +1253,27 @@ func (c *Cluster) SnapshotsOn(ctx context.Context, node, tenant string) ([]strin
 		Snapshots []string `json:"snapshots"`
 	}
 	err := c.stream(ctx, node, http.MethodGet, "/cluster/v1/tenants/"+url.PathEscape(tenant)+"/replica", nil, &answer)
+	return answer.Snapshots, err
+}
+
+// CopyOn lists the snapshots of the copy of tenant node keeps, oldest
+// first, for the leader to tell how old it is. A node of an earlier
+// release cannot say: none, without an error.
+func (c *Cluster) CopyOn(ctx context.Context, node, tenant string) ([]string, error) {
+	if node == c.config.Node {
+		if c.config.Replicas == nil {
+			return nil, errors.New("this node keeps no copies of tenants")
+		}
+		return c.config.Replicas.Copy(ctx, tenant)
+	}
+	var answer struct {
+		Snapshots []string `json:"snapshots"`
+	}
+	err := c.stream(ctx, node, http.MethodGet, "/cluster/v1/tenants/"+url.PathEscape(tenant)+"/copy", nil, &answer)
+	var peer *PeerError
+	if errors.As(err, &peer) && peer.Status == http.StatusNotFound {
+		return nil, nil
+	}
 	return answer.Snapshots, err
 }
 
