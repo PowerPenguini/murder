@@ -199,7 +199,9 @@ func (m *Mover) replicaBase(ctx context.Context, tenant, target string) (string,
 		return "", nil
 	}
 	ours, err := lister.Snapshots(ctx, tenant, "replica")
-	if err != nil {
+	if err != nil && record.ReplicaReady {
+		return "", fmt.Errorf("the snapshots of tenant %s cannot be read, and a move sending the whole data would drop its copy on node %s: %w", tenant, target, err)
+	} else if err != nil {
 		return "", nil
 	}
 	for i := len(theirs) - 1; i >= 0; i-- {
