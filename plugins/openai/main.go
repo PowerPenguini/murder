@@ -371,9 +371,12 @@ type meter struct {
 	text int64
 	// answered is the model the answer names.
 	answered string
-	// json is set for an answer of JSON, kept to be read at its end.
-	json bool
-	kept pluginsdk.Kept
+	// json is set for an answer of JSON, kept to be read at its end;
+	// answer counts its bytes, to estimate its tokens by when the tenant
+	// stops reading it before its usage.
+	json   bool
+	kept   pluginsdk.Kept
+	answer int64
 }
 
 // Response reads only successful answers: a stream, or JSON. Audio and
@@ -451,12 +454,14 @@ func (m *meter) Event(data []byte, _ *pluginsdk.Counter) bool {
 // Body keeps what a JSON answer needs to be read at its end.
 func (m *meter) Body(chunk []byte, _ *pluginsdk.Counter) bool {
 	m.kept.Add(chunk)
+	m.answer += int64(len(chunk))
 	return true
 }
 
 // End counts what the answer used, or, when it ended without saying, an
-// estimate: four bytes a token, of the request and of the text streamed.
-func (m *meter) End(_ bool, c *pluginsdk.Counter) {
+// estimate: four bytes a token, of the request and of the text streamed,
+// or of the JSON answer the tenant stopped reading.
+func (m *meter) End(complete bool, c *pluginsdk.Counter) {
 	if m.json {
 		if whole, ok := m.kept.Whole(); ok {
 			var answer struct {
@@ -486,8 +491,12 @@ func (m *meter) End(_ bool, c *pluginsdk.Counter) {
 		model = m.answered
 	}
 	if m.usage == nil {
-		if m.stream || m.text > 0 {
-			input, output := (m.size+3)/4, (m.text+3)/4
+		output := m.text
+		if m.json && !complete {
+			output += m.answer
+		}
+		if m.stream || output > 0 || m.json && !complete {
+			input, output := (m.size+3)/4, (output+3)/4
 			c.Count(metricInputTokens, model, input)
 			c.Count(metricOutputTokens, model, output)
 			c.Count(metricTokens, model, input+output)

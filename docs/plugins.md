@@ -100,8 +100,9 @@ keys and limits of it, and is applied again from its image.
   events carry the usage.
 - A stream that ends without saying what it used is estimated, at four
   bytes a token, from the request and the text streamed. An app that stops
-  reading early is an example. The estimate is counted in the tokens, and
-  also in `tokens.estimated`.
+  reading early is an example. So is a JSON answer cut off before its
+  usage, estimated from the request and what of the answer came. The
+  estimate is counted in the tokens, and also in `tokens.estimated`.
 - Requests are counted without a model, since a tenant may name any.
   Tokens are counted by the model that answered, or else the one asked
   for once the provider took it. A name of more than 64 characters, or

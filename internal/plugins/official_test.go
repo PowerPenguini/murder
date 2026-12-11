@@ -185,6 +185,24 @@ func TestAStreamThatEndsWithoutUsageIsEstimated(t *testing.T) {
 	}
 }
 
+// A JSON answer cut off before its usage, as when the tenant stops reading
+// it, is estimated by what of it came: four bytes a token.
+func TestAJSONAnswerCutShortIsEstimated(t *testing.T) {
+	answer := `{"object":"list","model":"text-embedding-3-small","data":[` + strings.Repeat(`{"embedding":[0.0123,0.0456]},`, 1000)
+	w := newPluginFixture(t, "openai", Grant{}, func(rw http.ResponseWriter, r *http.Request) {
+		rw.Header().Set("Content-Type", "application/json")
+		io.WriteString(rw, answer)
+		rw.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler) // no usage: the answer breaks off
+	}, nil)
+	body := `{"model":"text-embedding-3-small","input":["a"]}`
+	post(t, w, "/v1/embeddings", "application/json", body)
+	wantInput, wantOutput := int64((len(body)+3)/4), int64((len(answer)+3)/4)
+	if w.used("tokens.input") != wantInput || w.used("tokens.output") != wantOutput || w.used("tokens") != wantInput+wantOutput || w.used("tokens.estimated") != wantInput+wantOutput {
+		t.Fatalf("input %d, output %d, tokens %d, estimated %d", w.used("tokens.input"), w.used("tokens.output"), w.used("tokens"), w.used("tokens.estimated"))
+	}
+}
+
 func TestTheResponsesAPIsCompletedEventCarriesTheUsage(t *testing.T) {
 	w := newPluginFixture(t, "openai", Grant{}, func(rw http.ResponseWriter, r *http.Request) {
 		rw.Header().Set("Content-Type", "text/event-stream")
