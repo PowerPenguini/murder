@@ -70,6 +70,8 @@ keys and limits of it, and is applied again from its image.
   behind plain HTTP, such as vLLM or Ollama, needs TLS in front of it.
 - It passes on only these endpoints:
   - `POST /v1/chat/completions`, `/v1/responses` and `/v1/completions`;
+  - `POST /v1/decisions`, which keeps nothing and says its `usage` as
+    the Responses API does;
   - `POST /v1/embeddings` and `/v1/moderations`;
   - `POST /v1/images/generations`, `/edits` and `/variations`;
   - `POST /v1/audio/transcriptions` and `/translations`;

@@ -200,6 +200,20 @@ func TestTheResponsesAPIsCompletedEventCarriesTheUsage(t *testing.T) {
 	}
 }
 
+func TestTheDecisionsAPIGoesOnAndIsCounted(t *testing.T) {
+	w := newPluginFixture(t, "openai", Grant{}, func(rw http.ResponseWriter, r *http.Request) {
+		rw.Header().Set("Content-Type", "application/json")
+		io.WriteString(rw, `{"model":"gpt-6-luna","answers":[{"type":"choice","name":"kind","choice":"freight_order","confidence":0.93,"probability":0.93}],"usage":{"input_tokens":1030,"output_tokens":0}}`)
+	}, nil)
+	response, got := post(t, w, "/v1/decisions", "application/json", `{"model":"gpt-6-luna","input":[],"questions":[]}`)
+	if response.StatusCode != http.StatusOK || !strings.Contains(got, "freight_order") {
+		t.Fatalf("status %d: %s", response.StatusCode, got)
+	}
+	if w.used("tokens.input") != 1030 || w.used("tokens.output") != 0 || w.used(MetricRequests) != 1 {
+		t.Fatalf("input %d, output %d, requests %d", w.used("tokens.input"), w.used("tokens.output"), w.used(MetricRequests))
+	}
+}
+
 func TestTheUsageOfALargeAnswerIsReadFromItsTail(t *testing.T) {
 	w := newPluginFixture(t, "openai", Grant{}, func(rw http.ResponseWriter, r *http.Request) {
 		rw.Header().Set("Content-Type", "application/json")
@@ -254,6 +268,7 @@ func TestOnlyTheEndpointsWhoseUseIsCountedGoOn(t *testing.T) {
 		{http.MethodPost, "/v1/files", http.StatusForbidden},
 		{http.MethodGet, "/v1/chat/completions", http.StatusForbidden},
 		{http.MethodGet, "/v1/responses/resp_1", http.StatusForbidden},
+		{http.MethodGet, "/v1/decisions", http.StatusForbidden},
 		{http.MethodPost, "/v1/audio/speech", http.StatusForbidden},
 		{http.MethodGet, "/v1/batches", http.StatusForbidden},
 		{http.MethodGet, "/v1/batches/b1/cancel", http.StatusForbidden},
