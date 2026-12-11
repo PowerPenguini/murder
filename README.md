@@ -92,7 +92,16 @@ sudo murder doctor        # what is left to harden; changes nothing
 ```
 
 `install.sh` puts the release's binary for the server's architecture at
-`/usr/local/bin/murder`, once it matches the release's SHA-256 sums. From
+`/usr/local/bin/murder`, once it matches the release's SHA-256 sums.
+GitHub attests that the release workflow built each file from its tag;
+this checks a downloaded one, `v0.6.2` being its release:
+
+```bash
+gh attestation verify murder-linux-amd64 -R PowerPenguini/murder \
+  --signer-workflow PowerPenguini/murder/.github/workflows/release.yml --source-ref refs/tags/v0.6.2
+```
+
+From
 source instead: `go build -o murder ./cmd/murder`, then `sudo ./murder
 setup …`.
 

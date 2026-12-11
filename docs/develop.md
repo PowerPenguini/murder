@@ -5,7 +5,10 @@
 A tag `v*` pushed to GitHub runs the Release workflow: the checks CI runs,
 then `murder` for Linux on amd64 and arm64 (`murder version` names the
 tag), `install.sh`, and `SHA256SUMS` of the three, published as the
-release. It also installs the build with its own `install.sh` before
+release, each file attested as built by the workflow from the tag (the
+README says how to check one: name the workflow and the tag, as an
+attestation of the repository alone may come from another workflow or
+branch). It also installs the build with its own `install.sh` before
 publishing. Run by hand (Actions, Release, Run workflow), it builds the
 same files and keeps them as the run's artifact, publishing nothing.
 
