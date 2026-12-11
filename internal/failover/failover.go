@@ -235,7 +235,7 @@ func (m *Monitor) Check(ctx context.Context) {
 		case frozen != "":
 			// An upgrade restarts a node in seconds: one silent this long
 			// while a freeze no one ends holds off its failover is an alert.
-			m.note(node.Name, "changes are frozen ("+frozen+"), and it does not fail over until they thaw; if no upgrade or key rotation runs any more: murder upgrade -thaw")
+			m.note(node.Name, "changes are frozen ("+frozen+"), and it does not fail over until they thaw; if no upgrade or key rotation runs any more and every node runs one release, end it: murder upgrade -thaw")
 			continue
 		}
 		if !node.Failed() && unanswered >= copiesAfter {
