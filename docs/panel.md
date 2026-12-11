@@ -34,7 +34,8 @@ panel:
 
 The panel needs `edge.tls` (internal or acme): it serves HTTPS with the
 wildcard certificate, as `panel.<baseDomain>` (so no tenant may be named
-`panel`; rename one from before, or set `panel.name`). The nodes must be a
+`panel`; rename one from before, or set `panel.name`, whose label no new
+tenant may take either). The nodes must be a
 cluster: the devices are kept in its state. Then, on any node:
 
 ```bash

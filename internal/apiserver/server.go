@@ -56,6 +56,9 @@ type Server struct {
 	rebooter Rebooter
 	// relayPort is where the edges of a cluster pass requests on.
 	relayPort int
+	// panelLabel is the label of the panel's name (panel.name), which no
+	// tenant takes.
+	panelLabel string
 	// moves moves tenants between nodes; nil if this node moves none.
 	moves Moves
 	// replicas reports on the copies of this node's tenants; nil when it
@@ -96,6 +99,14 @@ func (s *Server) WithBackupDir(dir string) *Server {
 // started: from then on the routes it names are the cluster's, not what it
 // had before it went down.
 func (s *Server) CaughtUp() { s.caughtUpOnce.Do(func() { close(s.caughtUp) }) }
+
+// WithPanelName keeps tenants from taking the label of the panel's name,
+// name: a tenant of that name would be served at the panel's address.
+func (s *Server) WithPanelName(name string) *Server {
+	label, _, _ := strings.Cut(name, ".")
+	s.panelLabel = strings.ToLower(label)
+	return s
+}
 
 // WithRelayPort routes to tenants of other nodes through their edges'
 // relay port.
@@ -510,6 +521,10 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, badRequest(err))
 		return
 	}
+	if request.Name == s.panelLabel && request.Name != "" {
+		writeError(w, badRequest(fmt.Errorf("tenant name %q is the panel's (panel.name)", request.Name)))
+		return
+	}
 	overrides, note, err := s.prepareOverrides(r, request.Name, request.App, request.Overrides)
 	if err != nil {
 		writeError(w, err)
@@ -695,6 +710,10 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
+	if name == s.panelLabel && name != "" {
+		writeError(w, badRequest(fmt.Errorf("tenant name %q is the panel's (panel.name): it stays archived", name)))
+		return
+	}
 	var record store.Record
 	// A client that gave up while waiting for a reconcile pass restores
 	// nothing.

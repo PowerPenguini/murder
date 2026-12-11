@@ -285,7 +285,7 @@ func runAgent(args []string) error {
 		}
 	}
 
-	apiHandler := apiserver.NewServer(st, reconciler, docker, key, log).WithUpgrader(upgrader).WithMoves(moves).WithUsage(recorder).WithRebooter(rebooter)
+	apiHandler := apiserver.NewServer(st, reconciler, docker, key, log).WithUpgrader(upgrader).WithMoves(moves).WithUsage(recorder).WithRebooter(rebooter).WithPanelName(cfg.Panel.Name)
 	apiHandler.WithKeys(&keyRotator{ring: ring, store: st, member: started.Load, node: node, log: log.With("component", "keys")})
 	go func() {
 		ticker := time.NewTicker(keyCheckEvery)

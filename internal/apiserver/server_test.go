@@ -362,6 +362,12 @@ func TestErrorsMapToStatusCodes(t *testing.T) {
 	checkStatus(t, "invalid override", err, 400)
 	_, err = f.client.Create(ctx, tenantOf("www"))
 	checkStatus(t, "reserved name", err, 400)
+	// A panel named other than panel.<base domain> keeps its label too.
+	f.server.WithPanelName("OPS.example.com")
+	_, err = f.client.Create(ctx, tenantOf("ops"))
+	checkStatus(t, "the panel's name", err, 400)
+	_, err = f.client.Restore(ctx, "ops")
+	checkStatus(t, "the panel's name restored", err, 400)
 	_, err = f.client.Create(ctx, api.TenantRequest{Name: "orphan", App: "nope"})
 	checkStatus(t, "unknown app", err, 404)
 	unpinnable := tenantOf("nopull")
