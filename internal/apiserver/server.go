@@ -1109,6 +1109,8 @@ func writeError(w http.ResponseWriter, err error) {
 		status = peer.Status
 	case errors.Is(err, store.ErrNotFound):
 		status = http.StatusNotFound
+	case errors.Is(err, store.ErrForbidden):
+		status = http.StatusForbidden
 	case errors.Is(err, store.ErrExists), errors.Is(err, store.ErrArchived), errors.Is(err, store.ErrNotArchived), errors.Is(err, store.ErrInUse), errors.Is(err, store.ErrConflict):
 		status = http.StatusConflict
 	case errors.As(err, new(*spec.ValidationError)), errors.Is(err, store.ErrInvalid):

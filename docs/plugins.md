@@ -25,6 +25,10 @@ murder plugin key openai -file /root/openai.key            # the operator's key,
 murder plugin list                                         # kind, key, limits, the apps that list each
 ```
 
+A plugin's keys go wherever its image and hosts send requests, so only
+root changes the image or hosts of a plugin installed already; members of
+`socketGroup` may change the rest.
+
 An app lists the plugins its tenants may use, and tells the app where they
 are with `{{plugin.NAME.url}}`:
 

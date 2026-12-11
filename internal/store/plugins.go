@@ -298,6 +298,16 @@ func PluginLimits(plugin Plugin, settings PluginTenant) []plugins.Limit {
 // takes the manifest its image's label says, read by the caller: an image
 // is never run as it is installed.
 func (s *SQLite) PutPlugin(name string, spec plugins.Spec, manifest *plugins.Manifest, actor string) (Plugin, bool, error) {
+	return s.putPlugin(name, spec, manifest, actor, false)
+}
+
+func (s *SQLite) PutPluginSameTarget(name string, spec plugins.Spec, manifest *plugins.Manifest, actor string) (Plugin, bool, error) {
+	return s.putPlugin(name, spec, manifest, actor, true)
+}
+
+// putPlugin is PutPlugin, refusing with sameTarget a change of an installed
+// plugin's image or hosts.
+func (s *SQLite) putPlugin(name string, spec plugins.Spec, manifest *plugins.Manifest, actor string, sameTarget bool) (Plugin, bool, error) {
 	if err := plugins.ValidName(name); err != nil {
 		return Plugin{}, false, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
@@ -324,6 +334,9 @@ func (s *SQLite) PutPlugin(name string, spec plugins.Spec, manifest *plugins.Man
 	}
 	next, err := s.write(false, func(tx *recorder, current *snapshot, now time.Time) error {
 		existing, found := current.plugins[name]
+		if found && sameTarget && (existing.Spec.Image != spec.Image || !slices.Equal(existing.Spec.Hosts, spec.Hosts)) {
+			return fmt.Errorf("%w: plugin %s's image and hosts are root's to change: its keys go where they send requests", ErrForbidden, name)
+		}
 		if found {
 			previous, _ := json.Marshal(existing.Spec)
 			// An image pinned says its manifest.

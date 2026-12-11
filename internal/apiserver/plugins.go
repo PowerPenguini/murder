@@ -102,7 +102,13 @@ func (s *Server) putPlugin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	plugin, changed, err := s.store.PutPlugin(name, pluginSpec, manifest, actor(r))
+	// The plugin's keys, the operator's and tenants', go wherever its image
+	// and hosts send requests: only root sends them elsewhere.
+	put := s.store.PutPlugin
+	if !root(r) {
+		put = s.store.PutPluginSameTarget
+	}
+	plugin, changed, err := put(name, pluginSpec, manifest, actor(r))
 	if err != nil {
 		writeError(w, err)
 		return
