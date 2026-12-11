@@ -302,15 +302,18 @@ func placeReplicas(current *snapshot, now time.Time) map[string]string {
 }
 
 func (s *SQLite) FailOver(node, actor string) (FailedOver, error) {
-	return s.failOver(node, actor, func(string) bool { return true })
+	return s.failOver(node, actor, func(Record) bool { return true })
 }
 
-func (s *SQLite) FailOverTenants(node, actor string, tenants []string) (FailedOver, error) {
-	return s.failOver(node, actor, func(name string) bool { return slices.Contains(tenants, name) })
+func (s *SQLite) FailOverTenants(node, actor string, replicas map[string]string) (FailedOver, error) {
+	return s.failOver(node, actor, func(record Record) bool {
+		replica, ok := replicas[record.Spec.Name]
+		return ok && replica == record.Replica
+	})
 }
 
-// failOver is FailOver, promoting only the tenants promote names.
-func (s *SQLite) failOver(node, actor string, promote func(name string) bool) (FailedOver, error) {
+// failOver is FailOver, promoting only the tenants promote picks.
+func (s *SQLite) failOver(node, actor string, promote func(Record) bool) (FailedOver, error) {
 	var outcome FailedOver
 	_, err := s.write(true, func(tx *recorder, current *snapshot, now time.Time) error {
 		outcome = FailedOver{Promoted: []string{}, Stranded: []string{}}
@@ -340,7 +343,7 @@ func (s *SQLite) failOver(node, actor string, promote func(name string) bool) (F
 				// No copy that holds the whole data to run it from.
 				outcome.Stranded = append(outcome.Stranded, name)
 				continue
-			case !promote(name):
+			case !promote(record):
 				outcome.Kept = append(outcome.Kept, name)
 				continue
 			default:

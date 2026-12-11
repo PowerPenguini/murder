@@ -124,6 +124,15 @@ func TestAFailoverGivesTenantsToTheirReplicas(t *testing.T) {
 	if _, err := st.FailOver("node-1", "murder"); err == nil {
 		t.Fatal("a node failed itself over")
 	}
+	// The leader's failover gives only the tenants it names, each to the
+	// copy it checked: b's copy is not the one named, and a is not named.
+	kept, err := st.FailOverTenants("nbg-1", "murder", map[string]string{"b": "elsewhere"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(kept.Promoted) != 0 || !slices.Equal(kept.Kept, []string{"a", "b"}) || !slices.Equal(kept.Stranded, []string{"lone"}) {
+		t.Fatalf("outcome naming no copy that runs: %+v", kept)
+	}
 	outcome, err := st.FailOver("nbg-1", "murder")
 	if err != nil {
 		t.Fatal(err)

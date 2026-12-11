@@ -473,17 +473,20 @@ func (m *Monitor) failOver(ctx context.Context, node store.Node, lastSeen time.T
 	m.mu.Unlock()
 }
 
-// recentCopies names the tenants whose copy's newest snapshot was taken
-// no more than CopyAge before the node last answered, at lastSeen, or whose
-// copy's node cannot say; and says why the others are left out.
-func (m *Monitor) recentCopies(ctx context.Context, tenants []string, lastSeen time.Time) ([]string, string) {
-	if m.Copies == nil {
-		return tenants, ""
-	}
-	var recent, old, reasons []string
+// recentCopies names, with the node of the copy it read, each tenant whose
+// copy's newest snapshot was taken no more than CopyAge before the node
+// last answered, at lastSeen, or whose copy's node cannot say; and says why
+// the others are left out.
+func (m *Monitor) recentCopies(ctx context.Context, tenants []string, lastSeen time.Time) (map[string]string, string) {
+	recent := map[string]string{}
+	var old, reasons []string
 	for _, name := range tenants {
 		record, err := m.Store.Get(name)
 		if err != nil {
+			continue
+		}
+		if m.Copies == nil {
+			recent[name] = record.Replica
 			continue
 		}
 		read, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -504,7 +507,7 @@ func (m *Monitor) recentCopies(ctx context.Context, tenants []string, lastSeen t
 			}
 		}
 		if reason == "" {
-			recent = append(recent, name)
+			recent[name] = record.Replica
 			continue
 		}
 		old = append(old, name)
