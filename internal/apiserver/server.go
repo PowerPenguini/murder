@@ -103,7 +103,8 @@ func (s *Server) CaughtUp() { s.caughtUpOnce.Do(func() { close(s.caughtUp) }) }
 // WithPanelName keeps tenants from taking the label of the panel's name,
 // name: a tenant of that name would be served at the panel's address.
 func (s *Server) WithPanelName(name string) *Server {
-	s.panelLabel, _, _ = strings.Cut(name, ".")
+	label, _, _ := strings.Cut(name, ".")
+	s.panelLabel = strings.ToLower(label)
 	return s
 }
 
@@ -520,7 +521,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, badRequest(err))
 		return
 	}
-	if request.Name == s.panelLabel {
+	if request.Name == s.panelLabel && request.Name != "" {
 		writeError(w, badRequest(fmt.Errorf("tenant name %q is the panel's (panel.name)", request.Name)))
 		return
 	}
@@ -709,6 +710,10 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
+	if name == s.panelLabel && name != "" {
+		writeError(w, badRequest(fmt.Errorf("tenant name %q is the panel's (panel.name): it stays archived", name)))
+		return
+	}
 	var record store.Record
 	// A client that gave up while waiting for a reconcile pass restores
 	// nothing.
