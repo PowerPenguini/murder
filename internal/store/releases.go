@@ -50,7 +50,7 @@ func loadRevisions(q querier, state *snapshot) error {
 		}
 		if err := json.Unmarshal([]byte(specJSON), &revision.Spec); err != nil {
 			rows.Close()
-			return fmt.Errorf("app %s, revision %d: %w", app, revision.Revision, err)
+			return undecodable{fmt.Errorf("app %s, revision %d: %w", app, revision.Revision, err)}
 		}
 		revision.CreatedAt = parseTime(created)
 		state.revisions[app] = append(state.revisions[app], revision)

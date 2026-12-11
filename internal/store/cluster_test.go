@@ -452,6 +452,43 @@ func TestRefusedTellsTheStateFromTheNode(t *testing.T) {
 	}
 }
 
+// A batch that leaves a value no node can read back, as overrides that are
+// not JSON, is refused alike on every node, rather than stopping them all;
+// the next batch applies.
+func TestABatchThatCannotBeReadBackIsRefused(t *testing.T) {
+	st, _ := withApp(t, options())
+	if _, err := st.Create(NewTenant{Name: "acme", App: "web"}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	version, applied := st.state.Load().version, st.Applied()
+	broken := &recorder{}
+	if err := broken.Exec(`UPDATE tenants SET overrides = 'not json' WHERE name = 'acme'`); err != nil {
+		t.Fatal(err)
+	}
+	batch := Batch{Schema: schemaVersion, Version: version, Statements: broken.statements}
+	if err := batch.Check(); err != nil {
+		t.Fatal(err)
+	}
+	err := st.ApplyEntry(applied+1, batch)
+	if !Refused(err) || st.Applied() != applied+1 || st.state.Load().version != version {
+		t.Fatalf("%v (refused %v), applied %d, version %d", err, Refused(err), st.Applied(), st.state.Load().version)
+	}
+	var overrides string
+	if err := st.db.QueryRow(`SELECT overrides FROM tenants WHERE name = 'acme'`).Scan(&overrides); err != nil || overrides == "not json" {
+		t.Fatalf("overrides after the refusal: %q, %v", overrides, err)
+	}
+	fixed := &recorder{}
+	if err := fixed.Exec(`UPDATE tenants SET overrides = '{}' WHERE name = 'acme'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ApplyEntry(applied+2, Batch{Schema: schemaVersion, Version: version, Statements: fixed.statements}); err != nil {
+		t.Fatal(err)
+	}
+	if st.state.Load().version != version+1 {
+		t.Fatalf("version %d", st.state.Load().version)
+	}
+}
+
 func TestBatchesTheStateRefusesCountAsRefused(t *testing.T) {
 	st, _ := withApp(t, options())
 	version := st.state.Load().version

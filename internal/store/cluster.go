@@ -44,6 +44,13 @@ type refusal struct{ err error }
 func (r refusal) Error() string { return "refused: " + r.err.Error() }
 func (r refusal) Unwrap() error { return r.err }
 
+// undecodable is a value the state holds that this node cannot read, as
+// JSON that does not parse: every node of its release reads it alike.
+type undecodable struct{ err error }
+
+func (u undecodable) Error() string { return u.err.Error() }
+func (u undecodable) Unwrap() error { return u.err }
+
 // nodeFailure reports a SQLite failure of this node's own database rather
 // than of the statement: it may not happen on another node.
 func nodeFailure(err error) bool {

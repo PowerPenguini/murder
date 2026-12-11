@@ -424,7 +424,7 @@ func loadApps(q querier, state *snapshot) error {
 		}
 		if err := json.Unmarshal([]byte(specJSON), &app.Spec); err != nil {
 			rows.Close()
-			return fmt.Errorf("app %s: %w", app.Name, err)
+			return undecodable{fmt.Errorf("app %s: %w", app.Name, err)}
 		}
 		app.CreatedAt, app.UpdatedAt = parseTime(created), parseTime(updated)
 		if latestAt.Valid {
@@ -490,7 +490,7 @@ func loadTenants(q querier, state *snapshot, names []string) error {
 		}
 		if err := json.Unmarshal([]byte(overrides), &record.Overrides); err != nil {
 			rows.Close()
-			return fmt.Errorf("tenant %s: %w", name, err)
+			return undecodable{fmt.Errorf("tenant %s: %w", name, err)}
 		}
 		record.Spec = spec.Compose(revisionSpec(state, record.App, record.AppRevision), name, record.Overrides)
 		if record.BeforeRevision != 0 {
@@ -803,7 +803,13 @@ func (s *SQLite) transactLocked(signal bool, change func(tx *sql.Tx, current *sn
 func (s *SQLite) transactBatch(signal bool, change func(tx *sql.Tx, current *snapshot, w *watched) error) (*snapshot, error) {
 	s.applying.Lock()
 	defer s.applying.Unlock()
-	return s.transactWatched(signal, change)
+	next, err := s.transactWatched(signal, change)
+	// A batch that leaves a value this release cannot read is refused by
+	// every node of the release alike, rather than stopping them all.
+	if errors.As(err, new(undecodable)) {
+		err = refusal{err}
+	}
+	return next, err
 }
 
 // transactWatched is transactLocked, handing change the connection it
