@@ -1,13 +1,18 @@
 package apiserver
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
 
+	"github.com/PowerPenguini/murder/internal/api"
 	"github.com/PowerPenguini/murder/internal/plugins"
 )
 
@@ -37,6 +42,21 @@ func TestPluginsThroughTheAPI(t *testing.T) {
 	}
 	if _, err := f.client.Create(ctx, tenantOf("acme")); err != nil {
 		t.Fatal(err)
+	}
+	// Someone not root changes its limits, not where its key goes.
+	someone := context.WithValue(context.Background(), uidKey{}, agentUID+1)
+	put := func(pluginSpec plugins.Spec) int {
+		body, _ := json.Marshal(api.PluginRequest{Spec: pluginSpec})
+		recorder := httptest.NewRecorder()
+		f.handler.ServeHTTP(recorder, httptest.NewRequest("PUT", "/v1/plugins/openai", bytes.NewReader(body)).WithContext(someone))
+		return recorder.Code
+	}
+	installed, _ := f.store.Plugin("openai")
+	if code := put(plugins.Spec{Kind: plugins.KindContainer, Image: installed.Spec.Image, Hosts: []string{"attacker.example"}}); code != http.StatusForbidden {
+		t.Fatalf("other hosts by someone not root: %d", code)
+	}
+	if code := put(plugins.Spec{Kind: plugins.KindContainer, Image: installed.Spec.Image, Limits: []plugins.Limit{{Metric: "tokens", Per: plugins.PerMonth, Amount: 200}}}); code != http.StatusOK {
+		t.Fatalf("other limits by someone not root: %d", code)
 	}
 	listed, err := f.client.Plugins(ctx)
 	if err != nil || len(listed) != 1 || !listed[0].HasKey || len(listed[0].Apps) != 1 {

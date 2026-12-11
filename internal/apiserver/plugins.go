@@ -102,6 +102,12 @@ func (s *Server) putPlugin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	// The plugin's keys, the operator's and tenants', go wherever its image
+	// and hosts send requests: only root sends them elsewhere.
+	if current, err := s.store.Plugin(name); err == nil && !root(r) && (current.Spec.Image != pluginSpec.Image || !slices.Equal(current.Spec.Hosts, pluginSpec.Hosts)) {
+		writeError(w, statusError{http.StatusForbidden, errors.New("only root (the agent's user) may change a plugin's image or hosts: its keys go where they send requests")})
+		return
+	}
 	plugin, changed, err := s.store.PutPlugin(name, pluginSpec, manifest, actor(r))
 	if err != nil {
 		writeError(w, err)
