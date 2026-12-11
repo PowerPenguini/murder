@@ -30,6 +30,7 @@ type target struct {
 	received      []bool
 	discarded     bool
 	failReceive   error
+	snapshotsErr  error
 	status        reconcile.Status
 	// statusErr until moved, then status.
 	st *store.SQLite
@@ -54,6 +55,9 @@ func (p *target) Status(_ context.Context, node, tenant string) (reconcile.Statu
 }
 
 func (p *target) Snapshots(ctx context.Context, _, _ string) ([]string, error) {
+	if p.snapshotsErr != nil {
+		return nil, p.snapshotsErr
+	}
 	if p.snapshotsWait {
 		<-ctx.Done()
 		return nil, ctx.Err()
@@ -331,15 +335,40 @@ func TestAMoveOntoTheReplicaStartsFromItsCopy(t *testing.T) {
 	}
 	f.target.snapshots = []string{"murder-replica-1", "murder-replica-2"}
 	f.mover.Volumes = listedDir{Dir: f.source, snapshots: []string{"murder-replica-1", "murder-replica-2", "murder-replica-3"}}
-	if base := f.mover.replicaBase(context.Background(), "acme", "n2"); base != "@murder-replica-2" {
+	if base, _ := f.mover.replicaBase(context.Background(), "acme", "n2"); base != "@murder-replica-2" {
 		t.Fatalf("base %q", base)
 	}
-	if base := f.mover.replicaBase(context.Background(), "acme", "n3"); base != "" {
+	if base, _ := f.mover.replicaBase(context.Background(), "acme", "n3"); base != "" {
 		t.Fatalf("base onto a node without the copy: %q", base)
 	}
 	f.target.snapshots = []string{"murder-replica-0"}
-	if base := f.mover.replicaBase(context.Background(), "acme", "n2"); base != "" {
+	if base, _ := f.mover.replicaBase(context.Background(), "acme", "n2"); base != "" {
 		t.Fatalf("base without one in common: %q", base)
+	}
+}
+
+// A move onto the node that keeps the tenant's ready copy, whose snapshots
+// cannot be read, does not begin: sending the whole data would drop the
+// copy. A copy not ready yet is no loss.
+func TestAMoveDoesNotDropAReadyCopyItCannotRead(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.st.PlaceReplicas("test"); err != nil {
+		t.Fatal(err)
+	}
+	f.target.snapshotsErr = errors.New("node n2: connection reset")
+	f.mover.Volumes = listedDir{Dir: f.source}
+	if base, err := f.mover.replicaBase(context.Background(), "acme", "n2"); base != "" || err != nil {
+		t.Fatalf("a copy not ready: %q, %v", base, err)
+	}
+	record, _ := f.st.Get("acme")
+	if err := f.st.ReplicaReady("acme", "n2", record.Node); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.mover.Move(context.Background(), "acme", "n2", "test"); err == nil || !strings.Contains(err.Error(), "would drop") {
+		t.Fatalf("a move onto a ready copy it cannot read: %v", err)
+	}
+	if record, _ := f.st.Get("acme"); record.MoveTo != "" || !record.ReplicaReady || len(f.target.received) > 0 {
+		t.Fatalf("after the refused move: %+v, received %v", record, f.target.received)
 	}
 }
 
