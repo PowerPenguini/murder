@@ -64,9 +64,10 @@ between servers, to you; Murder does it with ZFS. An app is configuration
 
 ## Status
 
-Murder is young. It was built for one company's apps and is tested on real
-three-node clusters on Hetzner Cloud, including power-offs, network splits
-and upgrades under load, but it has no production users yet. The
+Murder is young. It was built for one company's apps, and runs them in
+production on a single node. Its clusters are tested on real three-node
+clusters on Hetzner Cloud, including power-offs, network splits and
+upgrades under load, but no cluster has failed over in production yet. The
 database upgrades itself in place; the command line and the API may still
 change.
 
