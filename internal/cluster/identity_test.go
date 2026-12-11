@@ -729,6 +729,7 @@ func TestARemovedNodesConnectionIsNotReused(t *testing.T) {
 type heldReplicas struct{ started chan struct{} }
 
 func (h heldReplicas) Snapshots(context.Context, string, string) ([]string, error) { return nil, nil }
+func (h heldReplicas) Copy(context.Context, string) ([]string, error)              { return nil, nil }
 
 func (h heldReplicas) Receive(_ context.Context, _, _ string, _ bool, data io.Reader) error {
 	h.started <- struct{}{}

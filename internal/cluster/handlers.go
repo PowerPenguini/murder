@@ -53,6 +53,7 @@ func (c *Cluster) handler() http.Handler {
 	members("POST /cluster/v1/admissions", c.handleAdmit)
 	members("PUT /cluster/v1/nodes/{name}/key", c.handleReplaceKey)
 	members("GET /cluster/v1/tenants/{name}/replica", c.handleSnapshots)
+	members("GET /cluster/v1/tenants/{name}/copy", c.handleCopy)
 	members("PUT /cluster/v1/tenants/{name}/replica", c.handleReplicate)
 	members("GET /cluster/v1/usage", c.handleUsage)
 	members("GET /cluster/v1/digest", c.handleDigest)
@@ -1027,6 +1028,23 @@ func (c *Cluster) handleSnapshots(w http.ResponseWriter, r *http.Request) {
 	}
 	if snapshots == nil {
 		snapshots = []string{}
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Snapshots []string `json:"snapshots"`
+	}{snapshots})
+}
+
+// handleCopy lists, for any member, the snapshots of a copy this node
+// keeps: the leader reads how old it is before running the tenant from it.
+func (c *Cluster) handleCopy(w http.ResponseWriter, r *http.Request) {
+	if c.config.Replicas == nil {
+		writeError(w, http.StatusNotImplemented, errors.New("this node keeps no copies of tenants"))
+		return
+	}
+	snapshots, err := c.config.Replicas.Copy(r.Context(), r.PathValue("name"))
+	if err != nil {
+		writeError(w, http.StatusConflict, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, struct {
 		Snapshots []string `json:"snapshots"`

@@ -491,7 +491,7 @@ func keepRestartPolicies(ctx context.Context, reconciler *reconcile.Reconciler, 
 // read leaves failover to an operator, which the log and metrics say when
 // a node dies, rather than stopping the agent.
 func newMonitor(cfg *config.Cluster, baseDomain, panelName string, st *store.SQLite, member *cluster.Cluster, log *slog.Logger) *failover.Monitor {
-	monitor := &failover.Monitor{Store: st, Probe: member.Ping, Leader: member.Leader, Term: member.Term, Log: log}
+	monitor := &failover.Monitor{Store: st, Probe: member.Ping, Leader: member.Leader, Term: member.Term, Copies: member.CopyOn, Log: log}
 	if cfg.DNS != nil {
 		wildcard, err := records.Wildcard(baseDomain, cfg.DNS.Zone)
 		var publisher records.Publisher

@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -44,7 +45,15 @@ type Monitor struct {
 	// Fence powers dead nodes off; without it a dead node's tenants fail
 	// over only when an operator says it is off.
 	Fence Fencer
-	Log   *slog.Logger
+	// Copies lists the snapshots of the copy of tenant node keeps, oldest
+	// first; none, without an error, if node cannot say. Without it, every
+	// ready copy runs its tenant, however old.
+	Copies func(ctx context.Context, node, tenant string) ([]string, error)
+	// CopyAge is how long before the node last answered a copy's newest
+	// snapshot may have been taken for the copy to run its tenant without
+	// an operator; 10 minutes if zero.
+	CopyAge time.Duration
+	Log     *slog.Logger
 	// After is how long a node goes unanswered before it counts as dead;
 	// 30 s if zero.
 	After time.Duration
@@ -103,8 +112,9 @@ func (m *Monitor) now() time.Time {
 	return time.Now()
 }
 
-func (m *Monitor) after() time.Duration  { return or(m.After, 30*time.Second) }
-func (m *Monitor) settle() time.Duration { return or(m.Settle, 2*m.after()) }
+func (m *Monitor) after() time.Duration   { return or(m.After, 30*time.Second) }
+func (m *Monitor) settle() time.Duration  { return or(m.Settle, 2*m.after()) }
+func (m *Monitor) copyAge() time.Duration { return or(m.CopyAge, 10*time.Minute) }
 
 func or(d, otherwise time.Duration) time.Duration {
 	if d > 0 {
@@ -383,15 +393,16 @@ func (m *Monitor) failOver(ctx context.Context, node store.Node, lastSeen time.T
 	if len(tenants) == 0 {
 		return
 	}
-	blocked := func(why string) {
+	blockedOn := func(why string, stuck []string) {
 		m.mu.Lock()
 		m.block(node.Name, why)
 		if m.stuck == nil {
 			m.stuck = map[string][]string{}
 		}
-		m.stuck[node.Name] = tenants
+		m.stuck[node.Name] = stuck
 		m.mu.Unlock()
 	}
+	blocked := func(why string) { blockedOn(why, tenants) }
 	manual := "; once it is off, run: murder cluster failover " + node.Name + " -powered-off"
 	if m.Fence == nil {
 		blocked("no provider to power it off is set up (cluster.failover)" + manual)
@@ -399,6 +410,17 @@ func (m *Monitor) failOver(ctx context.Context, node store.Node, lastSeen time.T
 	}
 	if why := m.unauthorized(ctx, node.Name, lastSeen, term); why != "" {
 		log.Warn("the node is not powered off: "+why, "since", lastSeen)
+		return
+	}
+	// A copy that stopped taking the tenant's changes long before the node
+	// went silent would lose far more writes than a failover does: an
+	// operator decides whether to run the tenant from it.
+	old, why := m.oldCopies(ctx, tenants, lastSeen)
+	if why != "" {
+		why += "; to run them from their copies all the same" + manual
+	}
+	if len(old) == len(tenants) {
+		blocked(why)
 		return
 	}
 	log.Warn("a node does not answer: powering it off", "since", lastSeen, "tenants", tenants)
@@ -431,16 +453,73 @@ func (m *Monitor) failOver(ctx context.Context, node store.Node, lastSeen time.T
 		log.Warn("its tenants stay: "+why, "since", lastSeen)
 		return
 	}
-	outcome, err := m.Store.FailOver(node.Name, "murder (failover)")
+	outcome, err := m.Store.FailOver(node.Name, "murder (failover)", old...)
 	if err != nil {
 		blocked("the failover was not written: " + err.Error())
+		return
+	}
+	log.Warn("the node's tenants run from their replicas", "promoted", outcome.Promoted, "stranded", outcome.Stranded, "kept", outcome.Kept)
+	if len(old) > 0 {
+		blockedOn(why, old)
 		return
 	}
 	m.mu.Lock()
 	delete(m.blocked, node.Name)
 	delete(m.stuck, node.Name)
 	m.mu.Unlock()
-	log.Warn("the node's tenants run from their replicas", "promoted", outcome.Promoted, "stranded", outcome.Stranded)
+}
+
+// oldCopies names the tenants whose copy's newest snapshot was taken more
+// than CopyAge before the node last answered, at lastSeen, or whose copy's
+// age is not known, and says why.
+func (m *Monitor) oldCopies(ctx context.Context, tenants []string, lastSeen time.Time) ([]string, string) {
+	if m.Copies == nil {
+		return nil, ""
+	}
+	var old, reasons []string
+	for _, name := range tenants {
+		record, err := m.Store.Get(name)
+		if err != nil {
+			continue
+		}
+		read, cancel := context.WithTimeout(ctx, 30*time.Second)
+		snapshots, err := m.Copies(read, record.Replica, name)
+		cancel()
+		var reason string
+		switch {
+		case err != nil:
+			reason = "its age is not known: " + err.Error()
+		case len(snapshots) == 0:
+			continue // node cannot say, as before this check
+		default:
+			newest := snapshots[len(snapshots)-1]
+			taken, err := snapshotTime(newest)
+			if err != nil {
+				reason = "its age is not known: " + err.Error()
+			} else if lastSeen.Sub(taken) > m.copyAge() {
+				reason = "its newest snapshot is from " + taken.UTC().Format(time.RFC3339)
+			}
+		}
+		if reason != "" {
+			old = append(old, name)
+			reasons = append(reasons, fmt.Sprintf("%s on %s (%s)", name, record.Replica, reason))
+		}
+	}
+	if len(old) == 0 {
+		return nil, ""
+	}
+	return old, fmt.Sprintf("the copies of %s are more than %s older than its last answer, or of no known age: %s", strings.Join(old, ", "), m.copyAge(), strings.Join(reasons, "; "))
+}
+
+// snapshotTime is when a snapshot named "murder-<reason>-<UTC time>" was
+// taken.
+func snapshotTime(name string) (time.Time, error) {
+	i := strings.LastIndexByte(name, '-')
+	taken, err := time.Parse("20060102T150405.000Z", name[i+1:])
+	if err != nil {
+		return time.Time{}, fmt.Errorf("snapshot %q is not named for when it was taken", name)
+	}
+	return taken, nil
 }
 
 // term is the leader's Raft term, 0 if not known.

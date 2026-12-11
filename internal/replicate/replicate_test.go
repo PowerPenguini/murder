@@ -415,8 +415,18 @@ func TestACopyIsTakenOnlyFromTheTenantsNode(t *testing.T) {
 	if _, err := n2.receiver.Snapshots(ctx, "n3", "acme"); err == nil {
 		t.Fatal("a node that does not run the tenant was told of its copy")
 	}
+	if _, err := n2.receiver.Copy(ctx, "acme"); err == nil {
+		t.Fatal("a copy with no snapshot was listed")
+	}
 	if err := n2.receiver.Receive(ctx, "n1", "acme", true, stream()); err != nil {
 		t.Fatal(err)
+	}
+	// Any node reads how old the copy is, from its replica only.
+	if snapshots, err := n2.receiver.Copy(ctx, "acme"); err != nil || len(snapshots) != 1 {
+		t.Fatalf("copy: %v, %v", snapshots, err)
+	}
+	if _, err := f.nodes["n3"].receiver.Copy(ctx, "acme"); err == nil {
+		t.Fatal("a node that is not the replica listed a copy")
 	}
 	// StartMove is the owner's to write; the others learn it from the log.
 	n1 := f.nodes["n1"]

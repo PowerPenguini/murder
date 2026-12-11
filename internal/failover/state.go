@@ -19,8 +19,8 @@ type State interface {
 	// to its replica's node, and marks node failed until NodeBack, once it
 	// answers again. MarkFailed marks node failed without moving its
 	// tenants, so the copies it kept go elsewhere; it reports whether it
-	// changed anything.
-	FailOver(node, actor string) (store.FailedOver, error)
+	// changed anything. The tenants in keep stay on node.
+	FailOver(node, actor string, keep ...string) (store.FailedOver, error)
 	NodeBack(node, actor string) error
 	MarkFailed(node, actor string) (bool, error)
 }

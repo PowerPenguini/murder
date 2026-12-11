@@ -301,7 +301,7 @@ func placeReplicas(current *snapshot, now time.Time) map[string]string {
 	return changes
 }
 
-func (s *SQLite) FailOver(node, actor string) (FailedOver, error) {
+func (s *SQLite) FailOver(node, actor string, keep ...string) (FailedOver, error) {
 	var outcome FailedOver
 	_, err := s.write(true, func(tx *recorder, current *snapshot, now time.Time) error {
 		outcome = FailedOver{Promoted: []string{}, Stranded: []string{}}
@@ -330,6 +330,9 @@ func (s *SQLite) FailOver(node, actor string) (FailedOver, error) {
 			case !record.ReplicaReady || record.Replica == "" || record.Replica == node || current.nodes[record.Replica].Failed():
 				// No copy that holds the whole data to run it from.
 				outcome.Stranded = append(outcome.Stranded, name)
+				continue
+			case slices.Contains(keep, name):
+				outcome.Kept = append(outcome.Kept, name)
 				continue
 			default:
 				if _, ok := current.nodes[record.Replica]; !ok {
@@ -370,6 +373,9 @@ func (s *SQLite) FailOver(node, actor string) (FailedOver, error) {
 		detail := fmt.Sprintf("%d tenants run from their replicas", len(outcome.Promoted))
 		if len(outcome.Stranded) > 0 {
 			detail += fmt.Sprintf("; %d had no replica and stay: %v", len(outcome.Stranded), outcome.Stranded)
+		}
+		if len(outcome.Kept) > 0 {
+			detail += fmt.Sprintf("; %d have copies too old to run unasked and stay: %v", len(outcome.Kept), outcome.Kept)
 		}
 		return event(tx, now, actor, "node.failed-over", "", "", node+": "+detail)
 	})

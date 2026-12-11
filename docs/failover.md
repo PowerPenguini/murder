@@ -200,6 +200,17 @@ dead. Then the leader:
    powered off. After 5 minutes of silence it is marked failed: the copies
    it keeps go to other nodes, and its tenants stay where they are. A
    shorter pause keeps its copies.
+
+   It also asks each copy's node for the copy's newest snapshot. A copy
+   whose newest snapshot was taken more than 10 minutes before the node
+   last answered has missed far more writes than a failover promises to
+   lose, as when its node's pool filled up. A copy whose age cannot be
+   read is treated the same. Such a tenant stays on the dead node, its copy kept, and
+   the failover stays blocked (`murder_failover_blocked{node} 1`) until an
+   operator runs `murder cluster failover <node> -powered-off`, which runs
+   it from that copy all the same. If no tenant has a recent copy, the
+   node is not powered off. A copy's node of an earlier release cannot
+   say how old the copy is; such a copy runs its tenant, as before.
 2. **Powers the node off** through the provider's API:
    - On Hetzner Cloud, it finds the server by the node's name (or a
      configured server name) and checks that the server has the node's
@@ -243,6 +254,8 @@ dead. Then the leader:
 - **Act without a configured provider.** The operator then runs
   `murder cluster failover NODE -powered-off` after checking the node is
   off.
+- **Run a tenant from a copy more than 10 minutes older than its node's
+  last answer**, or of no known age. The operator decides, as above.
 - **Fence two nodes at once, or the node it runs on.**
 
 A new leader starts counting from zero. So if the leader itself died, its
