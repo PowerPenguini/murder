@@ -1260,6 +1260,12 @@ func (c *Cluster) SnapshotsOn(ctx context.Context, node, tenant string) ([]strin
 // first, for the leader to tell how old it is. A node of an earlier
 // release cannot say: none, without an error.
 func (c *Cluster) CopyOn(ctx context.Context, node, tenant string) ([]string, error) {
+	if node == c.config.Node {
+		if c.config.Replicas == nil {
+			return nil, errors.New("this node keeps no copies of tenants")
+		}
+		return c.config.Replicas.Copy(ctx, tenant)
+	}
 	var answer struct {
 		Snapshots []string `json:"snapshots"`
 	}

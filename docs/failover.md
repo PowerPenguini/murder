@@ -102,7 +102,9 @@ replica's node is skipped, because the move updates that copy. Tenants
 moving elsewhere keep being replicated.
 
 1. It skips the tenant if nothing was written since the last replica
-   snapshot (ZFS `written@<snapshot>` is 0).
+   snapshot (ZFS `written@<snapshot>` is 0), unless that snapshot is 5
+   minutes old: then it sends an empty one, so that the copy's newest
+   snapshot shows how recently it matched the data.
 2. It takes the snapshot `@murder-replica-<time>`.
 3. It asks the replica node for its snapshots and sends the changes since
    the newest one both have (`zfs send -i`). If they have none in common,

@@ -350,6 +350,29 @@ func TestACopyFollowsTheData(t *testing.T) {
 	}
 }
 
+// A copy whose data does not change takes an empty snapshot every few
+// minutes, so that its newest snapshot shows how recently it matched.
+func TestAnUnchangedCopyIsRefreshed(t *testing.T) {
+	f := newFixture(t)
+	n1 := f.nodes["n1"]
+	n1.volumes.write("acme")
+	r, p := f.replicator("n1")
+	ctx := context.Background()
+	r.Pass(ctx)
+	for range 19 {
+		f.clock = f.clock.Add(15 * time.Second)
+		r.Pass(ctx)
+	}
+	if len(p.sends) != 1 {
+		t.Fatalf("sends within 5 minutes of no change: %v", p.sends)
+	}
+	f.clock = f.clock.Add(15 * time.Second)
+	r.Pass(ctx)
+	if want := []string{"acme→n2 whole=true", "acme→n2 whole=false"}; !slices.Equal(p.sends, want) {
+		t.Fatalf("sends = %v, want %v", p.sends, want)
+	}
+}
+
 // A copy whose base the data no longer has gets the whole data again; a
 // send that fails leaves the copy's base among the snapshots kept.
 func TestACopyWithoutABaseIsSentWhole(t *testing.T) {

@@ -842,6 +842,10 @@ func TestCopiesKnowTheirSender(t *testing.T) {
 	if err != nil || !slices.Equal(snapshots, []string{"murder-replica-1"}) {
 		t.Fatalf("copy: %q, %v", snapshots, err)
 	}
+	// The leader reads a copy it keeps itself without a request.
+	if snapshots, err := nodes[1].cluster.CopyOn(ctx(t), "nbg-1", "acme"); err != nil || len(snapshots) != 1 {
+		t.Fatalf("own copy: %q, %v", snapshots, err)
+	}
 	if _, err := nodes[0].cluster.CopyOn(ctx(t), "hel-1", "acme"); err == nil {
 		t.Fatal("a node that keeps no copies answered for one")
 	}
