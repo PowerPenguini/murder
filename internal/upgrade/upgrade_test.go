@@ -31,10 +31,9 @@ func sha(data []byte) string {
 }
 
 type fixture struct {
-	node       *Node
-	dir        string
-	restarted  int
-	snapshotOf string
+	node      *Node
+	dir       string
+	restarted int
 }
 
 func newFixture(t *testing.T) *fixture {

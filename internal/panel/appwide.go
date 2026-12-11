@@ -165,17 +165,6 @@ func appMemoryOf(app api.App, tenants []api.Tenant, events []store.Event, now ti
 	return &m
 }
 
-// appMemories are the apps whose tenants run out of memory, by name.
-func appMemories(apps []api.App, tenants []api.Tenant, events []store.Event, now time.Time) map[string]*appMemory {
-	out := map[string]*appMemory{}
-	for _, app := range apps {
-		if m := appMemoryOf(app, tenants, events, now); m != nil {
-			out[app.Name] = m
-		}
-	}
-	return out
-}
-
 // HitNames are the tenants that ran out of memory, by name.
 func (m appMemory) HitNames() []string {
 	var names []string

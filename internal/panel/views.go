@@ -524,10 +524,6 @@ func tenantNamed(tenants []api.Tenant, name string) api.Tenant {
 	return t
 }
 
-// rolloutWaves is how many waves a rollout moves in: canaries, a tenth,
-// half, the rest.
-const rolloutWaves = 4
-
 // appContext puts in a tenant's page what its app says of it: the
 // rollout it is in, and whether its app's tenants run out of memory.
 func (s *Server) appContext(ctx context.Context, r *http.Request, t api.Tenant, data *tenantData) {

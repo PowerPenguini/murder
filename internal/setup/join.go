@@ -374,20 +374,3 @@ func get(mapping *yaml.Node, keys ...string) *yaml.Node {
 	}
 	return mapping
 }
-
-// remove deletes keys from mapping, if they are there.
-func remove(mapping *yaml.Node, keys ...string) {
-	for i, key := range keys {
-		for j := 0; j+1 < len(mapping.Content); j += 2 {
-			if mapping.Content[j].Value != key {
-				continue
-			}
-			if i == len(keys)-1 {
-				mapping.Content = append(mapping.Content[:j], mapping.Content[j+2:]...)
-				return
-			}
-			mapping = mapping.Content[j+1]
-			break
-		}
-	}
-}

@@ -895,7 +895,7 @@ func TestAKeylessVoterLeftHalfWayStillVotes(t *testing.T) {
 	victim.stop()
 	leader.start()
 	victim.start()
-	leader = leaderOf(t, nodes)
+	leaderOf(t, nodes)
 	survivor := nodes[0]
 	if survivor == victim {
 		survivor = nodes[1]

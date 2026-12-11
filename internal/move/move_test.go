@@ -32,8 +32,6 @@ type target struct {
 	failReceive   error
 	snapshotsErr  error
 	status        reconcile.Status
-	// statusErr until moved, then status.
-	st *store.SQLite
 }
 
 func (p *target) Receive(ctx context.Context, node, tenant string, incremental bool, data io.Reader) error {
